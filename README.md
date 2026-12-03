@@ -1,118 +1,141 @@
-# Персональный каталог-трекер уходовой косметики
+# Персональный каталог-трекер уходовой косметики (skincare-tracker)
 
-Учебное веб-приложение на Java EE: Servlet API 4.0, JSP, JSTL, JDBC и MySQL.
-Spring, Spring Boot и Hibernate не используются.
+Учебное веб-приложение на Java EE: Servlet API 4.0.1, JSP, JSTL, JDBC и MySQL.  
+Фреймворки Spring, Spring Boot и Hibernate не используются.
 
-Файл `skincare_ui_mockup.html` — только визуальный набросок. Рабочий интерфейс рисуют JSP и `src/main/webapp/css/style.css`.
+## Требуемые зависимости и ПО
 
-## Что скачать
-
-Нужны четыре вещи:
+Для сборки и запуска проекта вне IDE необходимы:
 
 1. **JDK 17 или 21** (рекомендуется Eclipse Temurin 21).  
-   JDK 25 и 26 для этого сервера не подходят: **Tomcat 9 на них часто не стартует**. Если такая версия уже стоит, поставьте JDK 21 отдельно и указывайте её в `JAVA_HOME` при запуске Tomcat.
-2. **Apache Maven 3.9+**: https://maven.apache.org/download.cgi
-3. **MySQL Server 8.0+**: https://dev.mysql.com/downloads/mysql/ или `brew install mysql`
-4. **Apache Tomcat 9.0.x** (ветка 9, не 10 и не 11): https://tomcat.apache.org/download-90.cgi
+   *Важно:* Apache Tomcat 9 некорректно работает с JDK 25–26. Если в системе установлена более новая версия Java, укажите путь к JDK 17 или 21 в переменной окружения `JAVA_HOME`.
+2. **Apache Maven 3.9+** — https://maven.apache.org/download.cgi
+3. **MySQL Server 8.0+** — https://dev.mysql.com/downloads/mysql/
+4. **Apache Tomcat 9.0.x** (строго ветка 9; версии 10 и 11 не подходят из-за перехода на `jakarta.servlet.*`) — https://tomcat.apache.org/download-90.cgi
 
-Tomcat 10 и 11 перешли на пакет `jakarta.servlet`. Этот проект написан на `javax.servlet`, поэтому с ними он не запустится.
+Зависимости `mysql-connector-j` (8.4.0) и `jstl` (1.2) автоматически загружаются через Maven и включаются в итоговый WAR-архив.
 
-Отдельно скачивать MySQL Connector/J и JSTL не нужно: Maven кладёт их в WAR.
+---
 
-Не нужны: Spring, Node.js, Bootstrap, IntelliJ IDEA Ultimate. В Community Edition Tomcat запускают как обычный сервер, без встроенной конфигурации запуска.
+## Пошаговая инструкция по запуску (вне IDE)
 
-## Запуск
+### Шаг 1. Скачать проект и перейти в папку
 
-Команды выполняйте из папки проекта (там, где лежит `pom.xml`).
+Откройте терминал (на Windows — **cmd** или **PowerShell**) и выполните:
 
-### 1. Пароль базы
+```bash
+git clone https://github.com/osipovapolina0666-ux/cours_java.git
+cd cours_java
+```
 
-Откройте `src/main/resources/database.properties` и поставьте своего пользователя и пароль MySQL. Сейчас там отдельный пользователь `skincare` / `Skincare_1`. Он имеет права только на базу `skincare_tracker`. Пароль `root` приложение не использует.
+### Шаг 2. Запустить сервер MySQL
 
-Файл попадает внутрь WAR при сборке. После любой правки пароля снова выполните `mvn clean package` и заново скопируйте WAR.
+Убедитесь, что служба MySQL Server 8 запущена:
+* **macOS:** `brew services start mysql` (или через Системные настройки → MySQL).
+* **Windows:** откройте «Службы» (`services.msc`), найдите `MySQL80` и нажмите «Запустить».
+* **Linux:** `sudo systemctl start mysql`
 
-### 2. Создать таблицы
+### Шаг 3. Создать базу данных и таблицы
+
+Выполните команду из корневой папки проекта `cours_java` (после нажатия Enter введите пароль от пользователя `root` в MySQL):
 
 ```bash
 mysql -u root -p --default-character-set=utf8mb4 < sql/schema.sql
 ```
+*(Если у пользователя `root` пустой пароль, уберите флаг `-p`.)*
 
-Если пароль root пустой, флаг `-p` уберите. Скрипт создаёт базу `skincare_tracker` и пять таблиц. Повторный запуск удаляет данные этих таблиц.
+Скрипт создаст базу данных `skincare_tracker` в кодировке `utf8mb4` и 5 таблиц (`Brand`, `Category`, `Product`, `Routine`, `Routine_Product`).
 
-Необязательные демонстрационные средства и утренняя схема:
+*(Опционально)* Загрузить демонстрационные данные (бренды, категории, средства и утреннюю схему ухода):
 
 ```bash
 mysql -u root -p --default-character-set=utf8mb4 < sql/demo-data.sql
 ```
 
-Без этого скрипта полка пустая: бренды, категории и средства добавляются через интерфейс.
+### Шаг 4. Настроить пользователя БД для приложения
 
-### 3. Собрать WAR
+В файле `src/main/resources/database.properties` по умолчанию указан пользователь `skincare` с паролем `Skincare_1`. Чтобы не редактировать файлы проекта, создайте этого пользователя в MySQL одной командой:
+
+```bash
+mysql -u root -p -e "CREATE USER IF NOT EXISTS 'skincare'@'localhost' IDENTIFIED BY 'Skincare_1'; GRANT ALL PRIVILEGES ON skincare_tracker.* TO 'skincare'@'localhost'; FLUSH PRIVILEGES;"
+```
+
+*(Если вы предпочитаете использовать своего пользователя MySQL вместо `skincare`, откройте `src/main/resources/database.properties` и укажите свои значения `db.user` и `db.password`.)*
+
+### Шаг 5. Собрать WAR-архив
+
+В корневой папке проекта `cours_java` выполните:
 
 ```bash
 mvn clean package
 ```
 
-Готовый файл: `target/skincare-tracker.war`.
+Дождитесь сообщения `BUILD SUCCESS`. В папке `target/` появится файл `skincare-tracker.war`.
 
-### 4. Положить WAR в Tomcat и запустить сервер
+### Шаг 6. Развернуть приложение в Apache Tomcat 9 и запустить сервер
 
-Распакуйте Tomcat 9, затем:
+Распакуйте архив Apache Tomcat 9 в удобную папку и выполните команды ниже (подставьте свой путь к Tomcat).
 
+**Для macOS / Linux:**
 ```bash
+export JAVA_HOME=$(/usr/libexec/java_home -v 21) # если по умолчанию стоит не JDK 17/21
 cp target/skincare-tracker.war /путь/к/apache-tomcat-9/webapps/
 /путь/к/apache-tomcat-9/bin/startup.sh
 ```
 
-JDK сервера должен быть 17 или 21. Пример для Temurin 21:
-
-```bash
-export JAVA_HOME=$(/usr/libexec/java_home -v 21)
+**Для Windows (cmd):**
+```bat
+set JAVA_HOME=C:\путь\к\jdk-21
+copy target\skincare-tracker.war C:\путь\к\apache-tomcat-9\webapps\
+C:\путь\к\apache-tomcat-9\bin\startup.bat
 ```
 
-Остановка: `bin/shutdown.sh` в папке Tomcat.
+Подождите 5–10 секунд, пока Tomcat распакует `skincare-tracker.war`.
 
-### 5. Открыть приложение
+### Шаг 7. Открыть приложение в браузере
 
-http://localhost:8080/skincare-tracker/
+Перейдите по адресу:  
+**http://localhost:8080/skincare-tracker/**
 
-Если страница не открывается, смотрите `logs/catalina.out` в папке Tomcat. Типичные причины: неверный пароль в `database.properties`, MySQL не запущен, запущен Tomcat 10/11 или JDK 26.
+### Остановка сервера после проверки
 
-## Куда нажимать
+* **macOS / Linux:** `/путь/к/apache-tomcat-9/bin/shutdown.sh`
+* **Windows:** `C:\путь\к\apache-tomcat-9\bin\shutdown.bat`
 
-1. **Бренды** — добавить бренд. Повтор того же имени сервер отклоняет.
-2. **Категории** — добавить категорию.
-3. **Моя полка → Добавить средство** — бренд и категория выбираются из базы, состав сохраняется, средство сразу активно.
-4. **Схемы ухода** — создать схему и выбрать Утро, Вечер или Любое.
-5. На карточке схемы **Добавить средство** — выбрать активное средство и номер шага.
-6. **Моя полка** — нажать категорию. Адрес станет `/shelf?categoryId=...`.
-7. **Отметить как закончившееся** — средство остаётся на полке серым и исчезает из всех схем.
-8. **Вернуть на полку** — у списанного средства `is_empty` снова становится false. В схемы ухода оно само не возвращается: при списании шаги удаляются, их нужно добавить заново.
+---
 
-## Слои
+## Решение возможных проблем
 
-| Слой | Пакет | Задача |
+Если страница не открывается или выдаёт ошибку:
+1. Проверьте лог сервера в файле `logs/catalina.out` (на Windows — `logs\catalina.log`) внутри папки Tomcat.
+2. Убедитесь, что используется именно **Apache Tomcat 9** (не 10 и не 11) и **JDK 17 или 21**.
+3. Убедитесь, что MySQL запущен, база `skincare_tracker` создана, а пользователь `skincare` имеет к ней доступ.
+
+---
+
+## Архитектура и маршруты
+
+Приложение построено по многослойной архитектуре MVC:
+
+| Слой | Пакет / директория | Назначение |
 | --- | --- | --- |
-| Модель | `com.cours.skincare.model` | Данные таблиц для страницы |
-| DAO | `com.cours.skincare.dao` | Только SQL и `PreparedStatement` |
-| Сервис | `com.cours.skincare.service` | Проверки и транзакция списания |
-| Контроллер | `com.cours.skincare.controller` | HTTP: принять параметры, вызвать сервис, открыть JSP |
-| Представление | `src/main/webapp` | HTML, EL и JSTL, без скриптлетов |
+| Model | `com.cours.skincare.model` | POJO-сущности (`Brand`, `Category`, `Product`, `Routine`, `RoutineProduct`) |
+| Exception | `com.cours.skincare.exception` | Проверяемое исключение валидации `ValidationException` |
+| DAO | `com.cours.skincare.dao` | Подключение (`ConnectorDB`) и SQL-запросы через `PreparedStatement` |
+| Service | `com.cours.skincare.service` | Валидация ввода (`InputCheck`) и управление транзакциями JDBC |
+| Filter | `com.cours.skincare.filter` | Фильтр кодировки `EncodingFilter` (UTF-8) |
+| Controller | `com.cours.skincare.controller` | Сервлеты обработки HTTP GET/POST и шаблона Post/Redirect/Get |
+| View | `src/main/webapp` | JSP-страницы с EL и JSTL (без Java-скриптлетов) и стили CSS |
 
-`ConnectorDB` читает `database.properties`. Страницы не открывают соединение, DAO не знает про запрос браузера.
+### Реализованные бизнес-процессы
 
-Семь процессов соответствуют семи сервлетам в `WEB-INF/web.xml`:
-
-| Процесс | Метод | Адрес | Класс |
+| Процесс | Метод | URL | Сервлет |
 | --- | --- | --- | --- |
-| Новый бренд | POST | `/brands` | `AddBrandServlet` |
-| Новая категория | POST | `/categories` | `AddCategoryServlet` |
-| Средство на полку | POST | `/products/add` | `AddProductServlet` |
-| Новая схема | POST | `/routines` | `CreateRoutineServlet` |
-| Средство в схему | POST | `/routines/products` | `AddProductToRoutineServlet` |
-| Фильтр полки | GET | `/shelf?categoryId=` | `FilterShelfServlet` |
-| Списание | POST | `/products/write-off` | `WriteOffProductServlet` |
-
-POST после успеха делает redirect, чтобы обновление страницы не создало запись второй раз.
-
-Списание меняет `is_empty` и удаляет строки из `Routine_Product` в одной транзакции: если удаление не выполнится, статус тоже откатится. Само средство из таблицы `Product` не удаляется.
+| Добавление бренда | `POST` | `/brands` | `AddBrandServlet` |
+| Добавление категории | `POST` | `/categories` | `AddCategoryServlet` |
+| Регистрация средства на полке | `POST` | `/products/add` | `AddProductServlet` |
+| Создание схемы ухода | `POST` | `/routines` | `CreateRoutineServlet` |
+| Добавление средства в схему | `POST` | `/routines/products` | `AddProductToRoutineServlet` |
+| Просмотр и фильтрация полки | `GET` | `/shelf?categoryId=` | `FilterShelfServlet` |
+| Списание средства (транзакция) | `POST` | `/products/write-off` | `WriteOffProductServlet` |
+| Возврат средства на полку | `POST` | `/products/restore` | `RestoreProductServlet` |
